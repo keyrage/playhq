@@ -1,0 +1,144 @@
+#!/playhq/bin/python
+import curl_cffi
+import json
+import pandas as pd
+#import termplotlib as tpl
+#import numpy as np
+
+def print_analysis(title,results):
+    print(" ")
+    print(title + ": ") #This gets the row with the lowest value
+    for result in results:
+        print("     " + result)
+
+ourTeam = '745da7d4'#'b2795a71'#'b1a24ffc' # '745da7d4'
+url = "https://api.playhq.com/graphql"
+headers = {"tenant":"new-zealand-cricket","Origin":"https://www.playhq.com"}
+impersonation = "chrome"
+#teamName = "HPCC U10 Boys Heat" #"HPCC U10 Boys Whirlwinds"
+ourfixtures= {'operationName': 'teamFixture','query': 'query teamFixture($teamID: ID!) {   discoverTeam(teamID: $teamID) {     id     name     season {       id       name            }     grade {       id       name            }     }   discoverTeamFixture(teamID: $teamID) {     id     name     isStale     provisionalDates     grade {              name            season {                name         competition {                    name           organisation {                       name                        }           type                    }                }       hideScores            }     fixture {       ...RoundFixtureFragment            }        }   tenantConfiguration {     label     gradeTypes {       value       isAllPlay       features {         hasRounds         hasSeasonStats         hasCareerStats         hasGameStats         hasFixture         hasLadder                }            }        } }  fragment RoundFixtureFragment on DiscoverRoundFixture {   byes {     ...RoundFixtureDiscoverTeamFragment        }   games {     id     alias     pool {       id       name            }     away {       ...RoundFixtureTeamFragment            }     home {       ...RoundFixtureTeamFragment            }     result {       winner {         name         value                }       outcome {         name         value                }       home {         outcome {           name           value                    }         statistics {           count           type {             value                        }                    }         periods {           period {             label             value                        }           type           closureStatus           statistics {             count             type {               label               value                            }                        }                    }         gameOutcomeDescription                }       away {         outcome {           name           value                    }         statistics {           count           type {             value                        }                    }         periods {           period {             label             value                        }           type           closureStatus           statistics {             count             type {               label               value                            }                        }                    }                }            }     status {       name       value            }     date     dates     allocation {       time       dateTimeList {         date         time                }       court {         id         name         abbreviatedName         latitude         longitude         venue {           id           name           abbreviatedName           latitude           longitude           address           suburb           state           postcode           country                    }                }            }     isStale     gameType {       name       value       eScoringSettings {         dismissalsPerBatter         legalBallsPerOver                }            }        }    }  fragment RoundFixtureDiscoverTeamFragment on DiscoverTeam {   id   name   logo {     sizes {       url       dimensions {         width         height                }            }        }   season {     id     name     competition {       id       name            }        }   organisation {     id     name     type        }    }  fragment RoundFixtureTeamFragment on DiscoverPossibleTeam {   ... on ProvisionalTeam {     name     pool {       id       name            }        }   ...RoundFixtureDiscoverTeamFragment    } ','variables': {'teamID': ourTeam}}
+
+r = curl_cffi.post(url=url,impersonate=impersonation,headers=headers,json=ourfixtures)
+output = r.json()
+allStats = []
+print(output['data']['discoverTeam']['name'])
+teamName = output['data']['discoverTeam']['name']
+for round in output['data']['discoverTeamFixture']:
+    print(round['name']  + " - "  +  round['grade']['name']  + " - " +  round['grade']['season']['name'])
+    for fixture in round['fixture']['games']:
+        ourgames = {"operationName":"gameView","variables":{"gameId":fixture['id'],"gameStatisticsFilter":{"classification":"TOTAL"}},"query":"query gameView($gameId: ID!, $gameStatisticsFilter: GameStatisticsFilter!) {  discoverGame(gameID: $gameId) {    id    alias    away {      ...TeamFragment          }    home {      ...TeamFragment          }    result {      winner {        name        value              }      outcome {        name        value              }      home {        score        outcome {          name          value                  }        statistics {          count          type {            value                      }                  }        periods {          period {            label            value                      }          type          closureStatus          statistics {            count            type {              label              value                          }                      }                  }        gameOutcomeDescription        revisedTarget {          runs          overLimit                  }              }      away {        score        outcome {          name          value                  }        statistics {          count          type {            value                      }                  }        periods {          period {            label            value                      }          type          closureStatus          statistics {            count            type {              label              value                          }                      }                  }        revisedTarget {          runs          overLimit                  }              }          }    status {      name      value          }    round {      id      name      abbreviatedName      grade {        id        name        day {          name          value                  }        hideScores        season {          id          name          competition {            id            name            organisation {              ...OrganisationDetails                          }                      }                  }        gameEvents {          participantEvents {            type            label            shortName            value            pointValue            applicableTo            advanced                      }          periodEvents {            value                      }                  }        hasPeriodScores        periodScoresDisplayType {          name          value                  }        periods {          shortName          value                  }        playerPoints {          enforceTeamTotalCap          teamPlayerPointsCap          publicVisible                  }        bestPlayers {          max                  }        gameStatisticsConfiguration {          gameStatistics(filter: $gameStatisticsFilter) {            type            glossary {              default {                name                shortName                message                labelName                              }              scoring {                name                shortName                message                labelName                              }                          }            value            pointValue            applicableTo            required            max                      }                  }        lineupRemainsWhenGameStarted              }          }    date    dates    allocation {      time      dateTimeList {        date        time              }      court {        id        abbreviatedName        name        venue {          id          name          latitude          longitude          address          suburb          state          postcode                  }              }          }    statistics {      home {        ...GameViewGameTeamStatisticsFragment              }      away {        ...GameViewGameTeamStatisticsFragment              }      shared {        period {          label          shortName          value                  }        type        status        statistics {          count          type {            value                      }                  }        side        players {          playerID          teamID          role                  }        dismissalType        displayOrder              }          }       }  }\nfragment TeamFragment on DiscoverPossibleTeam {  ... on ProvisionalTeam {    name    pool {      id      name          }      }  ...DiscoverTeamFragment  }\nfragment DiscoverTeamFragment on DiscoverTeam {  id  name  season {    id    name    competition {      id      name          }      }  organisation {    id    name    type      }  playerPointsCap  }\nfragment OrganisationDetails on DiscoverOrganisation {  id  type  name  email  contactNumber  websiteUrl  address {    id    line1    suburb    postcode    state    country      }  shopVisible  }\nfragment GameViewGameTeamStatisticsFragment on DiscoverGameTeamStatistics {  players {    playerNumber    player {      ... on DiscoverParticipant {        id        profile {          id          firstName          lastName                  }        hasSeasonPermit              }      ... on DiscoverParticipantFillInPlayer {        id        profile {          id          firstName          lastName                  }        hasSeasonPermit              }      ... on DiscoverGamePermitFillInPlayer {        id        profile {          id          firstName          lastName                  }              }      ... on DiscoverRegularFillInPlayer {        id        name              }      ... on DiscoverAnonymousParticipant {        id        name        hasGamePermit        hasSeasonPermit              }          }    periodStatistics {      period {        label        shortName        value              }      type      statistics {       count        details {          value                  }              }      status      side      displayOrder          }    periods {      period {        label        shortName        value              }      overtimeSequenceNo      inGamePositions {        shortName              }          }    playerPoints    playerPosition {      positionType      shortName      order          }    captain {      name      shortName          }    lineupOrder      }  statistics {    count    type {      value      pointValue          }      }      }"}
+
+        game = (curl_cffi.post(url=url,impersonate=impersonation,headers=headers,json=ourgames)).json()
+
+        if game['data']['discoverGame']['result'] is None:
+            print ("No Result")
+        elif game['data']['discoverGame']['result']['outcome']['name'] == "Forfeit":
+            print ("HERE -> " + game['data']['discoverGame']['result']['outcome']['name'])
+        else:
+            if game['data']['discoverGame']['home']['name'] == teamName:
+                stats = game['data']['discoverGame']['statistics']['home']
+            else:
+                stats = game['data']['discoverGame']['statistics']['away']
+            count = 0
+            ourstats = []
+            for stat in stats['players']:
+                if 'profile' in stat['player']:
+                    #if 'DID_NOT_BAT' not in stat['periodStatistics']['status']:
+                    player = stat['player']['profile']
+                    #print(player ['firstName'] + " " + player['lastName'])
+                    #print(json.dumps(stat['periodStatistics'],indent=2))
+                    data = {
+                        "name": player ['firstName'] + " " + player['lastName'],
+                        "round": int((round['name'].split())[1]),
+                        "season": round['grade']['season']['name'],
+                        "gameOutcomeDiscription":game['data']['discoverGame']['result']['home']['gameOutcomeDescription'],
+                    }
+                    for periodStats in stat['periodStatistics']:
+                        
+                        if 'status' in periodStats:
+                            if periodStats['status'] == 'DID_NOT_BAT':
+                                data['NOT_PLAYED'] = 1
+                        for periodStat in periodStats['statistics']:
+                            #print("  " + periodStat['details']['value'] + " : " + str(periodStat['count']))
+                            data[periodStat['details']['value']] = periodStat['count']
+                            count += 1
+                    ourstats.append(data)
+
+    df = pd.DataFrame(ourstats).fillna(0)
+    #df = df.fillna(0,inplace=True)
+    allStats.append(df)
+combinedData = pd.concat(allStats).fillna(0)
+combinedData = combinedData[combinedData.NOT_PLAYED != 1]
+pd.set_option('display.max_rows', None)
+
+#print(combinedData.round(1))
+
+bowlingStats = combinedData.groupby(['name']).agg(
+    runs_incurred = ('RUNS','sum'),
+    wides_bowled = ('WIDES','sum'),
+    overs_bowled = ('OVERS','sum'),
+    wickets_taken = ('WICKETS','sum'),
+    no_balls_bowled = ('NO_BALLS','sum'),
+    maidens = ('MAIDENS','sum'),
+    games = ('round','count')
+)
+
+bowlingStats['economy'] = bowlingStats['runs_incurred'] / bowlingStats['overs_bowled']
+bowlingStats['extras'] = bowlingStats['wides_bowled'] + bowlingStats['no_balls_bowled']
+bowlingStats['extras_per_over'] = bowlingStats['extras'] / bowlingStats['overs_bowled']
+bowlingStats['runs_less_extras_per_over'] = (bowlingStats['runs_incurred'] - bowlingStats['extras']) / bowlingStats['overs_bowled']
+bowlingStats['overs_per_wicket'] = bowlingStats['overs_bowled'] / bowlingStats['wickets_taken']
+bowlingStats['runs_less_wickets_per_over'] = (bowlingStats['runs_incurred'] - (bowlingStats['wickets_taken'] * 3)) / bowlingStats['overs_bowled']
+
+#print(bowlingStats.round(1).sort_values('overs_per_wicket', ascending=True))
+
+
+battingStats = combinedData.groupby(['name']).agg(
+    runs = ('TOTAL_RUNS','sum'),
+    fours = ('FOURS','sum'),
+    sixes = ('SIXES','sum'),
+    balls_faced = ('BALLS_FACED','sum'),
+    strike_rate = ('STRIKE_RATE','mean'),
+    games = ('round','count')
+)
+battingStats['runs_per_ball'] = battingStats['runs'] / battingStats['balls_faced']
+battingStats['fours_per_game'] = battingStats['fours'] / battingStats['games']
+
+#print(battingStats.round(1).sort_values('strike_rate', ascending=False))
+
+fieldingStats = combinedData.groupby(['name']).agg(
+    catches = ('TOTAL_CATCHES','sum'),
+    run_outs = ('TOTAL_RUN_OUTS','sum'),
+    games = ('round','count')
+)
+#print (fieldingStats.round(1))
+
+teamStats = combinedData.groupby(['round','gameOutcomeDiscription']).agg(
+    runs = ('TOTAL_RUNS','sum'),
+    no_balls_bowled = ('NO_BALLS','sum'),
+    wides_bowled = ('WIDES','sum'),
+    wickets_taken = ('WICKETS','sum'),
+    players = ('name','count')
+)
+teamStats['extras_incurred'] = teamStats['wides_bowled'] + teamStats['no_balls_bowled']
+teamStats['extras_incurred_per_player'] = teamStats['extras_incurred'] / teamStats['players']
+
+wicket_takers = bowlingStats.loc[bowlingStats['overs_per_wicket'] < 4]
+print_analysis("Likely to take a wicket each game",wicket_takers.index.to_list())
+
+minimal_extras = bowlingStats.loc[bowlingStats['extras_per_over'] <= 2]
+print_analysis("Minimises extras",minimal_extras.index.to_list())
+
+hits_fours = battingStats.loc[battingStats['fours_per_game'] >= 1]
+print_analysis("Hits fours",hits_fours.index.to_list())
+
+hits_runs = battingStats.loc[battingStats['strike_rate'] >= 50]
+print_analysis("Regular scoring",hits_runs.index.to_list())
+
+gets_hit = bowlingStats.loc[bowlingStats['runs_less_extras_per_over'] >= 3]
+gets_hit_after_extras = gets_hit.loc[gets_hit['extras_per_over'] <= 3]
+print_analysis("Likely to get hit",gets_hit_after_extras.index.to_list())
+
+effective_bowing = bowlingStats.loc[bowlingStats['runs_less_wickets_per_over'] <= 6]
+print_analysis("Most effective bowlers",effective_bowing.index.to_list())
+
