@@ -81,6 +81,15 @@ def create_battingstats(data):
 
     return battingStats
 
+def create_fieldingstats(data):
+        fieldingStats = data.groupby(['name']).agg(
+        catches = ('TOTAL_CATCHES','sum'),
+        run_outs = ('TOTAL_RUN_OUTS','sum'),
+        games = ('round','count')
+    )
+
+    return fieldingStats
+
 def main(args=None):
     if args is None:
         args = sys.argv[1:]
@@ -148,19 +157,17 @@ def main(args=None):
 
     bowlingStats = create_bowlingstats(combinedData)
     battingStats = create_battingstats(combinedData)
-
-    print(bowlingStats.round(1).sort_values('overs_per_wicket', ascending=True))
+    fieldingStats = create_fieldingstats(combinedData)
+    
+    
+    #print(bowlingStats.round(1).sort_values('overs_per_wicket', ascending=True))
 
 
 
 
     #print(battingStats.round(1).sort_values('strike_rate', ascending=False))
 
-    fieldingStats = combinedData.groupby(['name']).agg(
-        catches = ('TOTAL_CATCHES','sum'),
-        run_outs = ('TOTAL_RUN_OUTS','sum'),
-        games = ('round','count')
-    )
+  
     #print (fieldingStats.round(1))
 
     teamStats = combinedData.groupby(['round','gameOutcomeDiscription']).agg(
