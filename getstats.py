@@ -25,7 +25,7 @@ def get_team(url,headers,impersonation,teamname):
     for team in output['data']['discoverTeams']:
         if teamname in team['name']:
             result.append(team['id'])
-            print(team['id'])
+            #print(team['id'])
     return result
 
 def get_game(url,headers,impersonation,fixture):
@@ -111,6 +111,11 @@ def main(args=None):
         searchString = "HPCC"
     else:
         searchString = args[0]
+
+    if args[1] is None:
+        analysisType = "raw"
+    else:
+        analysisType = args[1]
     
     #ourTeam = '745da7d4'#'b2795a71'#'b1a24ffc' # '745da7d4'
     url = "https://api.playhq.com/graphql"
@@ -120,7 +125,7 @@ def main(args=None):
     allStats = []
     ourTeams = get_team(url,headers,impersonation,searchString)
     for ourTeam in ourTeams:
-        print(ourTeam)
+        #print(ourTeam)
         output = get_fixtures(url,headers,impersonation,ourTeam)
 
         print(output['data']['discoverTeam']['name'])
@@ -166,40 +171,36 @@ def main(args=None):
     combinedData = combinedData[combinedData.NOT_PLAYED != 1]
     pd.set_option('display.max_rows', None)
 
-    #print(combinedData.round(1))
-
+    # Create the statistics
     bowlingStats = create_bowlingstats(combinedData)
     battingStats = create_battingstats(combinedData)
     fieldingStats = create_fieldingstats(combinedData)
     teamStats = create_teamstats(combinedData)
     
-    #print(bowlingStats.round(1).sort_values('overs_per_wicket', ascending=True))
-
-
-
-
-    #print(battingStats.round(1).sort_values('strike_rate', ascending=False))
-
-  
-    #print (fieldingStats.round(1))
-    wicket_takers = bowlingStats.loc[bowlingStats['overs_per_wicket'] <= 3]
-    print_analysis("Likely to take a wicket each game",wicket_takers.index.to_list())
-
-    minimal_extras = bowlingStats.loc[bowlingStats['extras_per_over'] <= 4]
-    print_analysis("Minimises extras",minimal_extras.index.to_list())
-
-    hits_fours = battingStats.loc[battingStats['fours_per_game'] >= 1]
-    print_analysis("Hits fours",hits_fours.index.to_list())
-
-    hits_runs = battingStats.loc[battingStats['strike_rate'] >= 50]
-    print_analysis("Regular scoring",hits_runs.index.to_list())
-
-    gets_hit = bowlingStats.loc[bowlingStats['runs_less_extras_per_over'] >= 3]
-    gets_hit_after_extras = gets_hit.loc[gets_hit['extras_per_over'] >= 6]
-    print_analysis("Likely to get hit",gets_hit_after_extras.index.to_list())
-
-    effective_bowing = bowlingStats.loc[bowlingStats['runs_less_wickets_per_over'] <= 6]
-    print_analysis("Most effective bowlers",effective_bowing.index.to_list())
+    if analysisType.lower() == 'raw':
+        print(combinedData.round(1))
+    
+    elif analysisType.lower() == 'bowling':
+        print(bowlingStats.round(1).sort_values('overs_per_wicket', ascending=True))
+        wicket_takers = bowlingStats.loc[bowlingStats['overs_per_wicket'] <= 3]
+        print_analysis("Likely to take a wicket each game",wicket_takers.index.to_list())
+        minimal_extras = bowlingStats.loc[bowlingStats['extras_per_over'] <= 4]
+        print_analysis("Minimises extras",minimal_extras.index.to_list())
+        gets_hit = bowlingStats.loc[bowlingStats['runs_less_extras_per_over'] >= 3]
+        gets_hit_after_extras = gets_hit.loc[gets_hit['extras_per_over'] >= 6]
+        print_analysis("Likely to get hit",gets_hit_after_extras.index.to_list())
+        effective_bowing = bowlingStats.loc[bowlingStats['runs_less_wickets_per_over'] <= 6]
+        print_analysis("Most effective bowlers",effective_bowing.index.to_list())
+    
+    elif analysisType.lower() == 'batting':
+        print(battingStats.round(1).sort_values('strike_rate', ascending=False))
+        hits_fours = battingStats.loc[battingStats['fours_per_game'] >= 1]
+        print_analysis("Hits fours",hits_fours.index.to_list())
+        hits_runs = battingStats.loc[battingStats['strike_rate'] >= 50]
+        print_analysis("Regular scoring",hits_runs.index.to_list())
+    
+    elif analysisType.lower() == 'fielding':
+        print (fieldingStats.round(1))
 
 if __name__ == "__main__":
     main()
