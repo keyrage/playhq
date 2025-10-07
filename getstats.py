@@ -131,7 +131,7 @@ def main(args=None):
         print(output['data']['discoverTeam']['name'])
         teamName = output['data']['discoverTeam']['name']
         for round in output['data']['discoverTeamFixture']:
-            print(round['name']  + " - "  +  round['grade']['name']  + " - " +  round['grade']['season']['name'])
+            #print(round['name']  + " - "  +  round['grade']['name']  + " - " +  round['grade']['season']['name'])
             for fixture in round['fixture']['games']:
                 game = get_game(url,headers,impersonation,fixture)
                 gameStats = get_gamestats(game,teamName)
@@ -177,6 +177,7 @@ def main(args=None):
     fieldingStats = create_fieldingstats(combinedData)
     teamStats = create_teamstats(combinedData)
     
+    print(" ")
     if analysisType.lower() == 'raw':
         print(combinedData.round(1))
     
