@@ -46,6 +46,26 @@ def get_gamestats(game,teamname):
         else:
             stats = game['data']['discoverGame']['statistics']['away']
     return stats
+    
+def create_bowlingstats(data)        :
+    bowlingStats = data.groupby(['name']).agg(
+        runs_incurred = ('RUNS','sum'),
+        wides_bowled = ('WIDES','sum'),
+        overs_bowled = ('OVERS','sum'),
+        wickets_taken = ('WICKETS','sum'),
+        no_balls_bowled = ('NO_BALLS','sum'),
+        maidens = ('MAIDENS','sum'),
+        games = ('round','count')
+    )
+
+    bowlingStats['economy'] = bowlingStats['runs_incurred'] / bowlingStats['overs_bowled']
+    bowlingStats['extras'] = bowlingStats['wides_bowled'] + bowlingStats['no_balls_bowled']
+    bowlingStats['extras_per_over'] = bowlingStats['extras'] / bowlingStats['overs_bowled']
+    bowlingStats['runs_less_extras_per_over'] = (bowlingStats['runs_incurred'] - bowlingStats['extras']) / bowlingStats['overs_bowled']
+    bowlingStats['overs_per_wicket'] = bowlingStats['overs_bowled'] / bowlingStats['wickets_taken']
+    bowlingStats['runs_less_wickets_per_over'] = (bowlingStats['runs_incurred'] - (bowlingStats['wickets_taken'] * 3)) / bowlingStats['overs_bowled']
+
+    return bowlingStats
 
 def main(args=None):
     if args is None:
@@ -112,24 +132,9 @@ def main(args=None):
 
     #print(combinedData.round(1))
 
-    bowlingStats = combinedData.groupby(['name']).agg(
-        runs_incurred = ('RUNS','sum'),
-        wides_bowled = ('WIDES','sum'),
-        overs_bowled = ('OVERS','sum'),
-        wickets_taken = ('WICKETS','sum'),
-        no_balls_bowled = ('NO_BALLS','sum'),
-        maidens = ('MAIDENS','sum'),
-        games = ('round','count')
-    )
+    bowlingStats = create_bowlingstats(combinedData)
 
-    bowlingStats['economy'] = bowlingStats['runs_incurred'] / bowlingStats['overs_bowled']
-    bowlingStats['extras'] = bowlingStats['wides_bowled'] + bowlingStats['no_balls_bowled']
-    bowlingStats['extras_per_over'] = bowlingStats['extras'] / bowlingStats['overs_bowled']
-    bowlingStats['runs_less_extras_per_over'] = (bowlingStats['runs_incurred'] - bowlingStats['extras']) / bowlingStats['overs_bowled']
-    bowlingStats['overs_per_wicket'] = bowlingStats['overs_bowled'] / bowlingStats['wickets_taken']
-    bowlingStats['runs_less_wickets_per_over'] = (bowlingStats['runs_incurred'] - (bowlingStats['wickets_taken'] * 3)) / bowlingStats['overs_bowled']
-
-    #print(bowlingStats.round(1).sort_values('overs_per_wicket', ascending=True))
+    print(bowlingStats.round(1).sort_values('overs_per_wicket', ascending=True))
 
 
     battingStats = combinedData.groupby(['name']).agg(
