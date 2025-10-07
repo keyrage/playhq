@@ -82,13 +82,26 @@ def create_battingstats(data):
     return battingStats
 
 def create_fieldingstats(data):
-        fieldingStats = data.groupby(['name']).agg(
+    fieldingStats = data.groupby(['name']).agg(
         catches = ('TOTAL_CATCHES','sum'),
         run_outs = ('TOTAL_RUN_OUTS','sum'),
         games = ('round','count')
     )
 
     return fieldingStats
+
+def create_teamstats(data):
+    teamStats = data.groupby(['round','gameOutcomeDiscription']).agg(
+        runs = ('TOTAL_RUNS','sum'),
+        no_balls_bowled = ('NO_BALLS','sum'),
+        wides_bowled = ('WIDES','sum'),
+        wickets_taken = ('WICKETS','sum'),
+        players = ('name','count')
+    )
+    teamStats['extras_incurred'] = teamStats['wides_bowled'] + teamStats['no_balls_bowled']
+    teamStats['extras_incurred_per_player'] = teamStats['extras_incurred'] / teamStats['players']
+
+    return teamStats
 
 def main(args=None):
     if args is None:
@@ -158,7 +171,7 @@ def main(args=None):
     bowlingStats = create_bowlingstats(combinedData)
     battingStats = create_battingstats(combinedData)
     fieldingStats = create_fieldingstats(combinedData)
-    
+    teamStats = create_teamstats(combinedData)
     
     #print(bowlingStats.round(1).sort_values('overs_per_wicket', ascending=True))
 
@@ -169,17 +182,6 @@ def main(args=None):
 
   
     #print (fieldingStats.round(1))
-
-    teamStats = combinedData.groupby(['round','gameOutcomeDiscription']).agg(
-        runs = ('TOTAL_RUNS','sum'),
-        no_balls_bowled = ('NO_BALLS','sum'),
-        wides_bowled = ('WIDES','sum'),
-        wickets_taken = ('WICKETS','sum'),
-        players = ('name','count')
-    )
-    teamStats['extras_incurred'] = teamStats['wides_bowled'] + teamStats['no_balls_bowled']
-    teamStats['extras_incurred_per_player'] = teamStats['extras_incurred'] / teamStats['players']
-
     wicket_takers = bowlingStats.loc[bowlingStats['overs_per_wicket'] <= 3]
     print_analysis("Likely to take a wicket each game",wicket_takers.index.to_list())
 
