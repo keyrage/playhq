@@ -67,6 +67,20 @@ def create_bowlingstats(data)        :
 
     return bowlingStats
 
+def create_battingstats(data):
+    battingStats = data.groupby(['name']).agg(
+        runs = ('TOTAL_RUNS','sum'),
+        fours = ('FOURS','sum'),
+        sixes = ('SIXES','sum'),
+        balls_faced = ('BALLS_FACED','sum'),
+        strike_rate = ('STRIKE_RATE','mean'),
+        games = ('round','count')
+    )
+    battingStats['runs_per_ball'] = battingStats['runs'] / battingStats['balls_faced']
+    battingStats['fours_per_game'] = battingStats['fours'] / battingStats['games']
+
+    return battingStats
+
 def main(args=None):
     if args is None:
         args = sys.argv[1:]
@@ -133,20 +147,12 @@ def main(args=None):
     #print(combinedData.round(1))
 
     bowlingStats = create_bowlingstats(combinedData)
+    battingStats = create_battingstats(combinedData)
 
     print(bowlingStats.round(1).sort_values('overs_per_wicket', ascending=True))
 
 
-    battingStats = combinedData.groupby(['name']).agg(
-        runs = ('TOTAL_RUNS','sum'),
-        fours = ('FOURS','sum'),
-        sixes = ('SIXES','sum'),
-        balls_faced = ('BALLS_FACED','sum'),
-        strike_rate = ('STRIKE_RATE','mean'),
-        games = ('round','count')
-    )
-    battingStats['runs_per_ball'] = battingStats['runs'] / battingStats['balls_faced']
-    battingStats['fours_per_game'] = battingStats['fours'] / battingStats['games']
+
 
     #print(battingStats.round(1).sort_values('strike_rate', ascending=False))
 
