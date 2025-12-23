@@ -12,7 +12,7 @@ def print_analysis(title,results):
     print(" ")
     print(title + ": ") #This gets the row with the lowest value
     for result in results:
-        print("     " + result)
+        print("     " + result[0] + " - " + result [1])
 
 def get_fixtures(url,headers,impersonation,ourteam):
     ourfixtures= {'operationName': 'teamFixture','query': 'query teamFixture($teamID: ID!) {   discoverTeam(teamID: $teamID) {     id     name     season {       id       name            }     grade {       id       name            }     }   discoverTeamFixture(teamID: $teamID) {     id     name     isStale     provisionalDates     grade {              name            season {                name         competition {                    name           organisation {                       name                        }           type                    }                }       hideScores            }     fixture {       ...RoundFixtureFragment            }        }   tenantConfiguration {     label     gradeTypes {       value       isAllPlay       features {         hasRounds         hasSeasonStats         hasCareerStats         hasGameStats         hasFixture         hasLadder                }            }        } }  fragment RoundFixtureFragment on DiscoverRoundFixture {   byes {     ...RoundFixtureDiscoverTeamFragment        }   games {     id     alias     pool {       id       name            }     away {       ...RoundFixtureTeamFragment            }     home {       ...RoundFixtureTeamFragment            }     result {       winner {         name         value                }       outcome {         name         value                }       home {         outcome {           name           value                    }         statistics {           count           type {             value                        }                    }         periods {           period {             label             value                        }           type           closureStatus           statistics {             count             type {               label               value                            }                        }                    }         gameOutcomeDescription                }       away {         outcome {           name           value                    }         statistics {           count           type {             value                        }                    }         periods {           period {             label             value                        }           type           closureStatus           statistics {             count             type {               label               value                            }                        }                    }                }            }     status {       name       value            }     date     dates     allocation {       time       dateTimeList {         date         time                }       court {         id         name         abbreviatedName         latitude         longitude         venue {           id           name           abbreviatedName           latitude           longitude           address           suburb           state           postcode           country                    }                }            }     isStale     gameType {       name       value       eScoringSettings {         dismissalsPerBatter         legalBallsPerOver                }            }        }    }  fragment RoundFixtureDiscoverTeamFragment on DiscoverTeam {   id   name   logo {     sizes {       url       dimensions {         width         height                }            }        }   season {     id     name     competition {       id       name            }        }   organisation {     id     name     type        }    }  fragment RoundFixtureTeamFragment on DiscoverPossibleTeam {   ... on ProvisionalTeam {     name     pool {       id       name            }        }   ...RoundFixtureDiscoverTeamFragment    } ','variables': {'teamID': ourteam}}
@@ -116,14 +116,23 @@ def main(args=None):
     options = "p:s:f:"
     long_options = ["path=","stat-type=","fiter-team="]
     path = None
+    analysisType = None
+    filter = None
     #args $ --path=  $ --stat-type= $ --filter-team=
     arguments, argvalues = getopt.getopt(args,options,long_options)
     for currentArg,currentArgValue in arguments:
         if currentArg in ("-p","-path"):
-            path = currentArgVal
+            path = currentArgValue
+        if currentArg in ("-s","--stat-type"):
+            analysisType = currentArgValue
+        if currentArg in ("-f","--filter-team"):
+            filter = currentArgValue
 
     if path is None:
-        path = "./saved_stats.pq"
+        path = "./stats.pq"
+
+    if analysisType is None:
+        analysisType = "all"
 
     if action == 'get-stats':
         #ourTeam = '745da7d4'#'b2795a71'#'b1a24ffc' # '745da7d4'
@@ -183,47 +192,49 @@ def main(args=None):
         pd.set_option('display.max_rows', None)
         save_stats(combinedData,path)
 
-    #####
-    # Create the statistics
-    bowlingStats = create_bowlingstats(combinedData)
-    battingStats = create_battingstats(combinedData)
-    fieldingStats = create_fieldingstats(combinedData)
-    teamStats = create_teamstats(combinedData)
-    
-    print(" ")
-    if analysisType.lower() == 'raw':
-        save_stats(combinedData,"./stats.pq")
-        print(combinedData.round(1))
-    
-    elif analysisType.lower() == 'bowling':
-        print(bowlingStats.round(1).sort_values('extras_per_over', ascending=True))
-        wicket_takers = bowlingStats.loc[bowlingStats['overs_per_wicket'] <= 3]
-        print_analysis("Likely to take a wicket each game",wicket_takers.index.to_list())
-        minimal_extras = bowlingStats.loc[bowlingStats['extras_per_over'] <= 2]
-        print_analysis("Minimises extras",minimal_extras.index.to_list())
-        gets_hit = bowlingStats.loc[bowlingStats['runs_less_extras_per_over'] >= 4]
-        gets_hit_after_extras = gets_hit.loc[gets_hit['extras_per_over'] >= 6]
-        print_analysis("Likely to get hit",gets_hit.index.to_list())
-        effective_bowing = bowlingStats.loc[bowlingStats['runs_less_wickets_per_over'] <= 6]
-        print_analysis("Most effective bowlers",effective_bowing.index.to_list())
-    
-    elif analysisType.lower() == 'batting':
-        print(battingStats.round(1).sort_values('strike_rate', ascending=False))
-        hits_fours = battingStats.loc[battingStats['fours_per_game'] >= 1]
-        print_analysis("Hits fours",hits_fours.index.to_list())
-        hits_runs = battingStats.loc[battingStats['strike_rate'] >= 50]
-        print_analysis("Regular scoring",hits_runs.index.to_list())
-    
-    elif analysisType.lower() == 'fielding':
-        print (fieldingStats.round(1))
-    
-    elif analysisType.lower() == 'mvp':
-       points = pd.DataFrame(columns = ['batting','bowling','fielding','total'])
-       points['batting'] = battingStats['runs']
-       points['bowling'] = bowlingStats['wickets_taken'] * 10
-       points['fielding'] = fieldingStats['catches'] * 5
-       points['total'] = points['batting'] + points['bowling'] + points['fielding']
-       print(points.sort_values('total', ascending=False))
+    if action == 'load-stats':
+        combinedData = pd.read_parquet(path)
+        #####
+        # Create the statistics
+        bowlingStats = create_bowlingstats(combinedData)
+        battingStats = create_battingstats(combinedData)
+        fieldingStats = create_fieldingstats(combinedData)
+        teamStats = create_teamstats(combinedData)
+        
+        print(" ")
+        if analysisType.lower() == 'raw':
+            save_stats(combinedData,"./stats.pq")
+            print(combinedData.round(1))
+        
+        elif analysisType.lower() == 'bowling':
+            print(bowlingStats.round(1).sort_values('extras_per_over', ascending=True))
+            wicket_takers = bowlingStats.loc[bowlingStats['overs_per_wicket'] <= 3]
+            print_analysis("Likely to take a wicket each game",wicket_takers.index.to_list())
+            minimal_extras = bowlingStats.loc[bowlingStats['extras_per_over'] <= 2]
+            print_analysis("Minimises extras",minimal_extras.index.to_list())
+            gets_hit = bowlingStats.loc[bowlingStats['runs_less_extras_per_over'] >= 4]
+            gets_hit_after_extras = gets_hit.loc[gets_hit['extras_per_over'] >= 6]
+            print_analysis("Likely to get hit",gets_hit.index.to_list())
+            effective_bowing = bowlingStats.loc[bowlingStats['runs_less_wickets_per_over'] <= 6]
+            print_analysis("Most effective bowlers",effective_bowing.index.to_list())
+        
+        elif analysisType.lower() == 'batting':
+            print(battingStats.round(1).sort_values('strike_rate', ascending=False))
+            hits_fours = battingStats.loc[battingStats['fours_per_game'] >= 1]
+            print_analysis("Hits fours",hits_fours.index.to_list())
+            hits_runs = battingStats.loc[battingStats['strike_rate'] >= 50]
+            print_analysis("Regular scoring",hits_runs.index.to_list())
+        
+        elif analysisType.lower() == 'fielding':
+            print (fieldingStats.round(1))
+        
+        elif analysisType.lower() == 'mvp':
+            points = pd.DataFrame(columns = ['batting','bowling','fielding','total'])
+            points['batting'] = battingStats['runs']
+            points['bowling'] = bowlingStats['wickets_taken'] * 10
+            points['fielding'] = fieldingStats['catches'] * 5
+            points['total'] = points['batting'] + points['bowling'] + points['fielding']
+            print(points.sort_values('total', ascending=False))
 
 
 if __name__ == "__main__":
