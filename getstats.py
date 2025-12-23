@@ -4,6 +4,7 @@ import json
 import pandas as pd
 import sys
 import pyarrow
+import getopt
 #import termplotlib as tpl
 #import numpy as np
 
@@ -18,7 +19,7 @@ def get_fixtures(url,headers,impersonation,ourteam):
     r = curl_cffi.post(url=url,impersonate=impersonation,headers=headers,json=ourfixtures)
     return r.json()
 
-def get_team(url,headers,impersonation,teamname):
+def get_team(url,headers,impersonation):
     # 2024 - 10812031
     # 2025 - fa4b9fc7
     ourteams={"operationName":"discoverOrganisationTeams","variables":{"seasonCode":"fa4b9fc7","seasonId":"fa4b9fc7","organisationCode":"6f417b80","organisationId":"6f417b80"},"query":"query discoverOrganisationTeams($seasonCode: String!, $seasonId: ID!, $organisationCode: String!, $organisationId: ID!) {  discoverSeason(seasonID: $seasonCode) {    id    name    competition {      id      name      organisation {        id        name        logo {          sizes {            url            dimensions {              width              height              __typename            }            __typename          }          __typename        }        __typename      }      __typename    }    status {      name      value      __typename    }    grades {      id      name      __typename    }    __typename  }  tenantConfiguration {    label    competition {      ageGroups {        name        value        __typename      }      genders {        name        value        __typename      }      __typename    }    ...TenantContactRolesConfiguration    __typename  }  discoverTeams(filter: {seasonID: $seasonId, organisationID: $organisationId}) {    id    name    gender {      name      value      __typename    }    ageGroup {      name      value      __typename    }    grade {      id      name      __typename    }    __typename  }  discoverOrganisation(code: $organisationCode) {    ...OrganisationDetails    __typename  }}fragment OrganisationDetails on DiscoverOrganisation {  id  type  name  email  contactNumber  websiteUrl  address {    id    line1    suburb    postcode    state    country    __typename  }  logo {    sizes {      url      dimensions {        width        height        __typename      }      __typename    }    __typename  }  contacts {    id    firstName    lastName    position    email    phone    __typename  }  shopVisible  __typename}fragment TenantContactRolesConfiguration on TenantConfiguration {  contactRoles {    name    value    __typename  }  __typename}"}
@@ -26,9 +27,9 @@ def get_team(url,headers,impersonation,teamname):
     output = r.json()
     result=[]
     for team in output['data']['discoverTeams']:
-        if teamname in team['name']:
-            result.append(team['id'])
-            #print(team['id'])
+        #if teamname in team['name']:
+        result.append(team['id'])
+        #print(team['id'])
     return result
 
 def get_game(url,headers,impersonation,fixture):
@@ -51,7 +52,7 @@ def get_gamestats(game,teamname):
     return stats
 
 def save_stats(df,path):
-    df.to_parquet(path="./stats.pq")
+    df.to_parquet(path=path)
     
 def create_bowlingstats(data)        :
     bowlingStats = data.groupby(['name','team']).agg(
@@ -72,6 +73,7 @@ def create_bowlingstats(data)        :
     bowlingStats['runs_less_wickets_per_over'] = (bowlingStats['runs_incurred'] - (bowlingStats['wickets_taken'] * 3)) / bowlingStats['overs_bowled']
 
     return bowlingStats
+
 def create_battingstats(data):
     battingStats = data.groupby(['name','team']).agg(
         runs = ('TOTAL_RUNS','sum'),
@@ -109,75 +111,79 @@ def create_teamstats(data):
     return teamStats
 
 def main(args=None):
-    if args is None:
-        args = sys.argv[1:]
-    
-    if args[0] is None:
-        searchString = "HPCC"
-    else:
-        searchString = args[0]
+    action = sys.argv[1] # The action the operator wants to perform: "get-stats" - get the stats from playhq and save the to a file "load-stats" - load the stats from a saved file(s)
+    args = sys.argv[2:]
+    options = "p:s:f:"
+    long_options = ["path=","stat-type=","fiter-team="]
+    path = None
+    #args $ --path=  $ --stat-type= $ --filter-team=
+    arguments, argvalues = getopt.getopt(args,options,long_options)
+    for currentArg,currentArgValue in arguments:
+        if currentArg in ("-p","-path"):
+            path = currentArgVal
 
-    if args[1] is None:
-        analysisType = "raw"
-    else:
-        analysisType = args[1]
-    
-    #ourTeam = '745da7d4'#'b2795a71'#'b1a24ffc' # '745da7d4'
-    url = "https://api.playhq.com/graphql"
-    headers = {"tenant":"new-zealand-cricket","Origin":"https://www.playhq.com"}
-    impersonation = "chrome"
-    #teamName = "HPCC U10 Boys Heat" #"HPCC U10 Boys Whirlwinds"
-    allStats = []
-    ourTeams = get_team(url,headers,impersonation,searchString)
-    for ourTeam in ourTeams:
-        #print(ourTeam)
-        output = get_fixtures(url,headers,impersonation,ourTeam)
+    if path is None:
+        path = "./saved_stats.pq"
 
-        print(output['data']['discoverTeam']['name'])
-        teamName = output['data']['discoverTeam']['name']
-        for round in output['data']['discoverTeamFixture']:
-            print(round['name']  + " - "  +  round['grade']['name']  + " - " +  round['grade']['season']['name'])
-            for fixture in round['fixture']['games']:
-                game = get_game(url,headers,impersonation,fixture)
-                if game['data']['discoverGame']['status']['value'] == 'FINAL':
-                    gameStats = get_gamestats(game,teamName)
-                    if gameStats is not None:
-                        count = 0
-                        ourstats = []
-                        for stat in gameStats['players']:
-                            if 'profile' in stat['player']:
-                                #if 'DID_NOT_BAT' not in stat['periodStatistics']['status']:
-                                player = stat['player']['profile']
-                                #print(player ['firstName'] + " " + player['lastName'])
-                                #print(json.dumps(stat['periodStatistics'],indent=2))
-                                data = {
-                                    "name": player ['firstName'] + " " + player['lastName'],
-                                    "team" : teamName,
-                                    "round": int((round['name'].split())[1]),
-                                    "season": round['grade']['season']['name'],
-                                    "gameOutcomeDiscription":game['data']['discoverGame']['result']['home']['gameOutcomeDescription'],
-                                }
-                                for periodStats in stat['periodStatistics']:
+    if action == 'get-stats':
+        #ourTeam = '745da7d4'#'b2795a71'#'b1a24ffc' # '745da7d4'
+        url = "https://api.playhq.com/graphql"
+        headers = {"tenant":"new-zealand-cricket","Origin":"https://www.playhq.com"}
+        impersonation = "chrome"
+        #teamName = "HPCC U10 Boys Heat" #"HPCC U10 Boys Whirlwinds"
+        allStats = []
+        ourTeams = get_team(url,headers,impersonation)
+        for ourTeam in ourTeams:
+            #print(ourTeam)
+            output = get_fixtures(url,headers,impersonation,ourTeam)
+
+            print(output['data']['discoverTeam']['name'])
+            teamName = output['data']['discoverTeam']['name']
+            for round in output['data']['discoverTeamFixture']:
+                print(round['name']  + " - "  +  round['grade']['name']  + " - " +  round['grade']['season']['name'])
+                for fixture in round['fixture']['games']:
+                    game = get_game(url,headers,impersonation,fixture)
+                    if game['data']['discoverGame']['status']['value'] == 'FINAL':
+                        gameStats = get_gamestats(game,teamName)
+                        if gameStats is not None:
+                            count = 0
+                            ourstats = []
+                            for stat in gameStats['players']:
+                                if 'profile' in stat['player']:
+                                    #if 'DID_NOT_BAT' not in stat['periodStatistics']['status']:
+                                    player = stat['player']['profile']
+                                    #print(player ['firstName'] + " " + player['lastName'])
+                                    #print(json.dumps(stat['periodStatistics'],indent=2))
+                                    data = {
+                                        "name": player ['firstName'] + " " + player['lastName'],
+                                        "team" : teamName,
+                                        "round": round['name'],
+                                        "season": round['grade']['season']['name'],
+                                        "gameOutcomeDiscription":game['data']['discoverGame']['result']['home']['gameOutcomeDescription'],
+                                    }
+                                    for periodStats in stat['periodStatistics']:
                                     
-                                    if 'status' in periodStats:
-                                        if periodStats['status'] == 'DID_NOT_BAT':
-                                            data['NOT_PLAYED'] = 1
-                                    for periodStat in periodStats['statistics']:
-                                        #print("  " + periodStat['details']['value'] + " : " + str(periodStat['count']))
-                                        data[periodStat['details']['value']] = periodStat['count']
-                                        count += 1
-                                ourstats.append(data)
+                                        if 'status' in periodStats:
+                                            if periodStats['status'] == 'DID_NOT_BAT':
+                                                data['NOT_PLAYED'] = 1
+                                        for periodStat in periodStats['statistics']:
+                                            #print("  " + periodStat['details']['value'] + " : " + str(periodStat['count']))
+                                            data[periodStat['details']['value']] = periodStat['count']
+                                            count += 1
+                                    ourstats.append(data)
 
-            df = pd.DataFrame(ourstats).fillna(0)
-            #df = df.fillna(0,inplace=True)
-            allStats.append(df)
-            ourstats.clear()
+                df = pd.DataFrame(ourstats).fillna(0)
+                #df = df.fillna(0,inplace=True)
+                allStats.append(df)
+                ourstats.clear()
 
 
-    combinedData = pd.concat(allStats).fillna(0)
-    #combinedData = combinedData[combinedData.NOT_PLAYED != 1]
-    pd.set_option('display.max_rows', None)
+        combinedData = pd.concat(allStats).fillna(0)
+        #combinedData = combinedData[combinedData.NOT_PLAYED != 1]
+        pd.set_option('display.max_rows', None)
+        save_stats(combinedData,path)
 
+    #####
     # Create the statistics
     bowlingStats = create_bowlingstats(combinedData)
     battingStats = create_battingstats(combinedData)
