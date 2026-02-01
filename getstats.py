@@ -5,6 +5,7 @@ import pandas as pd
 import sys
 import pyarrow
 import getopt
+import os
 #import termplotlib as tpl
 #import numpy as np
 
@@ -25,7 +26,7 @@ def get_fixtures(url,headers,impersonation,roundid):
         result.append(game['id'])
     return result
 
-def get_seasons(url,headers,impersonation):
+def get_seasons(url,headers,impersonation,season_filter=None):
     ourseasons={"operationName":"discoverCompetitions","variables":{"organisationID":ORGANISATION_ID,"organisationCode":ORGANISATION_ID},"query":"query discoverCompetitions($organisationID: ID!, $organisationCode: String!) {\n  discoverCompetitions(organisationID: $organisationID) {\n    id\n    name\n    seasons(organisationID: $organisationID) {\n      id\n      name\n      startDate\n      endDate\n      status {\n        name\n        value\n        __typename\n      }\n      __typename\n    }\n    organisation {\n      id\n      name\n      logo {\n        sizes {\n          url\n          dimensions {\n            width\n            height\n            __typename\n          }\n          __typename\n        }\n        __typename\n      }\n      __typename\n    }\n    __typename\n  }\n  discoverOrganisation(code: $organisationCode) {\n    ...OrganisationDetails\n    __typename\n  }\n  tenantConfiguration {\n    label\n    sport {\n      name\n      __typename\n    }\n    ...TenantContactRolesConfiguration\n    __typename\n  }\n}\n\nfragment OrganisationDetails on DiscoverOrganisation {\n  id\n  type\n  name\n  email\n  contactNumber\n  websiteUrl\n  address {\n    id\n    line1\n    suburb\n    postcode\n    state\n    country\n    __typename\n  }\n  logo {\n    sizes {\n      url\n      dimensions {\n        width\n        height\n        __typename\n      }\n      __typename\n    }\n    __typename\n  }\n  contacts {\n    id\n    firstName\n    lastName\n    position\n    email\n    phone\n    __typename\n  }\n  shopVisible\n  __typename\n}\n\nfragment TenantContactRolesConfiguration on TenantConfiguration {\n  contactRoles {\n    name\n    value\n    __typename\n  }\n  __typename\n}\n"}
     r = curl_cffi.post(url=url,impersonate=impersonation,headers=headers,json=ourseasons)
     output = r.json()
@@ -34,18 +35,29 @@ def get_seasons(url,headers,impersonation):
         print ("Competition: " + competitions['name'])
         for seasons in competitions['seasons']:
             if seasons['status']['value'] != 'UPCOMING':
-                print("   Season: " + seasons['name'] + " - " + seasons['status']['name'])
-                result.append(seasons['id'])
+                # Apply season name filter if provided
+                if season_filter is None or season_filter.lower() in seasons['name'].lower():
+                    print("   Season: " + seasons['name'] + " - " + seasons['status']['name'])
+                    result.append(seasons['id'])
     return result
 
-def get_grades(url,headers,impersonation,seasonid):
+def get_grades(url,headers,impersonation,seasonid,grade_filter=None):
     ourgrades={"operationName":"gradeListDiscoverSeason","variables":{"id":"fa4b9fc7"},"query":"query gradeListDiscoverSeason($id: String!) {\n  discoverSeason(seasonID: $id) {\n    id\n    name\n    competition {\n      id\n      name\n      type\n      organisation {\n        ...OrganisationDetails\n        __typename\n      }\n      __typename\n    }\n    status {\n      name\n      value\n      __typename\n    }\n    grades {\n      id\n      name\n      day {\n        name\n        value\n        __typename\n      }\n      gender {\n        name\n        value\n        __typename\n      }\n      age {\n        name\n        value\n        __typename\n      }\n      __typename\n    }\n    __typename\n  }\n  tenantConfiguration {\n    label\n    competition {\n      ageGroups {\n        name\n        value\n        __typename\n      }\n      genders {\n        name\n        value\n        __typename\n      }\n      __typename\n    }\n    ...TenantContactRolesConfiguration\n    __typename\n  }\n}\n\nfragment OrganisationDetails on DiscoverOrganisation {\n  id\n  type\n  name\n  email\n  contactNumber\n  websiteUrl\n  address {\n    id\n    line1\n    suburb\n    postcode\n    state\n    country\n    __typename\n  }\n  logo {\n    sizes {\n      url\n      dimensions {\n        width\n        height\n        __typename\n      }\n      __typename\n    }\n    __typename\n  }\n  contacts {\n    id\n    firstName\n    lastName\n    position\n    email\n    phone\n    __typename\n  }\n  shopVisible\n  __typename\n}\n\nfragment TenantContactRolesConfiguration on TenantConfiguration {\n  contactRoles {\n    name\n    value\n    __typename\n  }\n  __typename\n}\n"}
     r = curl_cffi.post(url=url,impersonate=impersonation,headers=headers,json=ourgrades)
     output = r.json()
     result=[]
+    competition_name = output['data']['discoverSeason']['competition']['name']
+    season_name = output['data']['discoverSeason']['name']
     for grade in output['data']['discoverSeason']['grades']:
-        print("   Grade: " + grade['name'])
-        result.append(grade['id'])
+        # Apply grade name filter if provided
+        if grade_filter is None or grade_filter.lower() in grade['name'].lower():
+            print("   Grade: " + grade['name'])
+            result.append({
+                'id': grade['id'],
+                'name': grade['name'],
+                'competition': competition_name,
+                'season': season_name
+            })
     return result
 
 def get_rounds(url,headers,impersonation,gradeid):
@@ -128,7 +140,7 @@ def create_bowlingstats(data,teamfilter=None):
 
     return bowlingStats
 
-def create_battingstats(data):
+def create_battingstats(data,teamfilter=None):
     battingStats = data.groupby(['name','team']).agg(
         runs = ('TOTAL_RUNS','sum'),
         fours = ('FOURS','sum'),
@@ -140,14 +152,22 @@ def create_battingstats(data):
     battingStats['runs_per_ball'] = battingStats['runs'] / battingStats['balls_faced']
     battingStats['fours_per_game'] = battingStats['fours'] / battingStats['games']
 
+    # Filter by team if teamfilter is provided
+    if teamfilter:
+        battingStats = battingStats[battingStats.index.get_level_values('team').str.lower().str.contains(teamfilter.lower())]
+
     return battingStats
 
-def create_fieldingstats(data):
+def create_fieldingstats(data,teamfilter=None):
     fieldingStats = data.groupby(['name','team']).agg(
         catches = ('TOTAL_CATCHES','sum'),
         run_outs = ('TOTAL_RUN_OUTS','sum'),
         games = ('round','count')
     )
+
+    # Filter by team if teamfilter is provided
+    if teamfilter:
+        fieldingStats = fieldingStats[fieldingStats.index.get_level_values('team').str.lower().str.contains(teamfilter.lower())]
 
     return fieldingStats
 
@@ -167,23 +187,30 @@ def create_teamstats(data):
 def main(args=None):
     action = sys.argv[1] # The action the operator wants to perform: "get-stats" - get the stats from playhq and save the to a file "load-stats" - load the stats from a saved file(s)
     args = sys.argv[2:]
-    options = "p:s:t:"
-    long_options = ["path=","stat-type=","filter-team="]
+    options = "p:a:t:s:g:P:n"
+    long_options = ["path=","analyse=","filter-team=","season=","grade=","player=","narrative"]
     path = None
     analysisType = None
     teamFilter = None
-    #args $ --path=  $ --stat-type= $ --filter-team=
+    narrative = False
     arguments, argvalues = getopt.getopt(args,options,long_options)
     for currentArg,currentArgValue in arguments:
         if currentArg in ("-p","-path"):
             path = currentArgValue
-        if currentArg in ("-s","--stat-type"):
+        if currentArg in ("-a","--analyse"):
             analysisType = currentArgValue
         if currentArg in ("-t","--filter-team"):
             teamFilter = currentArgValue
-
+        if currentArg in ("-s","--season"):
+            seasonFilter = currentArgValue
+        if currentArg in ("-g","--grade"):
+            gradeFilter = currentArgValue
+        if currentArg in ("-P","--player"):
+            playerFilter = currentArgValue
+        if currentArg in ("-n","--narrative"):
+            narrative = True
     if path is None:
-        path = "./stats.pq"
+        path = "./stats"
 
     if analysisType is None:
         analysisType = "all"
@@ -194,14 +221,18 @@ def main(args=None):
         headers = {"tenant":"new-zealand-cricket","Origin":"https://www.playhq.com"}
         impersonation = "chrome"
         #teamName = "HPCC U10 Boys Heat" #"HPCC U10 Boys Whirlwinds"
-        allStats = []
-        ourstats = []
-        seasons = get_seasons(url,headers,impersonation)
+        
+        # Ensure directory exists
+        if not os.path.exists(path):
+            os.makedirs(path)
+        
+        seasons = get_seasons(url,headers,impersonation,seasonFilter)
         for season in seasons:
-            ourGrades = get_grades(url,headers,impersonation,season)
+            ourGrades = get_grades(url,headers,impersonation,season,gradeFilter)
             if ourGrades is not None:
                 for grade in ourGrades:
-                    rounds = get_rounds(url,headers,impersonation,grade)
+                    ourstats = []
+                    rounds = get_rounds(url,headers,impersonation,grade['id'])
                     for round in rounds:
                         fixtures = get_fixtures(url,headers,impersonation,round)
                         for fixture in fixtures:
@@ -236,63 +267,91 @@ def main(args=None):
                                                         data[periodStat['details']['value']] = periodStat['count']
                                                         count += 1
                                                 ourstats.append(data)
-
-                        if ourstats:
-                            df = pd.DataFrame(ourstats).fillna(0)
-                            allStats.append(df)
-                            ourstats.clear()
-                        else:
-                            ourstats.clear()
-
-
-        combinedData = pd.concat(allStats).fillna(0)
-        #combinedData = combinedData[combinedData.NOT_PLAYED != 1]
-        pd.set_option('display.max_rows', None)
-        save_stats(combinedData,path)
+                    
+                    # Save stats for this grade
+                    if ourstats:
+                        df = pd.DataFrame(ourstats).fillna(0)
+                        # Create filename: competition-season-grade.pq
+                        filename = f"{grade['competition']}-{grade['season']}-{grade['name']}.pq".replace(' ', '_').replace('/', '-')
+                        filepath = os.path.join(path, filename)
+                        save_stats(df, filepath)
+                        print(f"Saved {len(ourstats)} records to {filepath}")
+                        ourstats.clear()
 
     if action == 'load-stats':
-        combinedData = pd.read_parquet(path)
+        # Read all parquet files from the directory
+        if os.path.isdir(path):
+            parquet_files = [f for f in os.listdir(path) if f.endswith('.pq')]
+            if not parquet_files:
+                print(f"No parquet files found in directory: {path}")
+                return
+            print(f"Loading {len(parquet_files)} parquet file(s) from {path}")
+            dataframes = []
+            for pq_file in parquet_files:
+                filepath = os.path.join(path, pq_file)
+                df = pd.read_parquet(filepath)
+                dataframes.append(df)
+                print(f"  Loaded {pq_file}: {len(df)} records")
+            combinedData = pd.concat(dataframes, ignore_index=True).fillna(0)
+            print(f"Total records: {len(combinedData)}")
+        else:
+            # Single file mode for backward compatibility
+            combinedData = pd.read_parquet(path)
+        
+        pd.set_option('display.max_rows', None)
         #####
         # Create the statistics
         bowlingStats = create_bowlingstats(combinedData,teamFilter)
-        battingStats = create_battingstats(combinedData)
-        fieldingStats = create_fieldingstats(combinedData)
+        battingStats = create_battingstats(combinedData,teamFilter)
+        fieldingStats = create_fieldingstats(combinedData,teamFilter)
         teamStats = create_teamstats(combinedData)
         
         print(" ")
         if analysisType.lower() == 'raw':
-            save_stats(combinedData,"./stats.pq")
-            print(combinedData.round(1))
+            # Filter by team if teamFilter is provided
+            filteredData = combinedData
+            if teamFilter:
+                filteredData = filteredData[filteredData['team'].str.lower().str.contains(teamFilter.lower())]
+            if playerFilter:
+                filteredData = filteredData[filteredData['name'].str.lower().str.contains(playerFilter.lower())]
+            save_stats(filteredData,"./stats.pq")
+            print(filteredData.round(1))
         
         elif analysisType.lower() == 'bowling':
-            print(bowlingStats.round(1).sort_values('extras_per_over', ascending=True))
-            wicket_takers = bowlingStats.loc[bowlingStats['overs_per_wicket'] <= 3]
-            print_analysis("Likely to take a wicket each game",wicket_takers.index.to_list())
-            minimal_extras = bowlingStats.loc[bowlingStats['extras_per_over'] <= 2]
-            print_analysis("Minimises extras",minimal_extras.index.to_list())
-            gets_hit = bowlingStats.loc[bowlingStats['runs_less_extras_per_over'] >= 4]
-            gets_hit_after_extras = gets_hit.loc[gets_hit['extras_per_over'] >= 6]
-            print_analysis("Likely to get hit",gets_hit.index.to_list())
-            effective_bowing = bowlingStats.loc[bowlingStats['runs_less_wickets_per_over'] <= 6]
-            print_analysis("Most effective bowlers",effective_bowing.index.to_list())
+            if narrative:
+                wicket_takers = bowlingStats.loc[bowlingStats['overs_per_wicket'] <= 3]
+                print_analysis("Likely to take a wicket each game",wicket_takers.index.to_list())
+                minimal_extras = bowlingStats.loc[bowlingStats['extras_per_over'] <= 2]
+                print_analysis("Minimises extras",minimal_extras.index.to_list())
+                gets_hit = bowlingStats.loc[bowlingStats['runs_less_extras_per_over'] >= 4]
+                gets_hit_after_extras = gets_hit.loc[gets_hit['extras_per_over'] >= 6]
+                print_analysis("Likely to get hit",gets_hit.index.to_list())
+                effective_bowing = bowlingStats.loc[bowlingStats['runs_less_wickets_per_over'] <= 6]
+                print_analysis("Most effective bowlers",effective_bowing.index.to_list())
+            else:
+                print(bowlingStats.round(1).sort_values('runs_less_wickets_per_over', ascending=True))
         
         elif analysisType.lower() == 'batting':
-            print(battingStats.round(1).sort_values('strike_rate', ascending=False))
-            hits_fours = battingStats.loc[battingStats['fours_per_game'] >= 1]
-            print_analysis("Hits fours",hits_fours.index.to_list())
-            hits_runs = battingStats.loc[battingStats['strike_rate'] >= 50]
-            print_analysis("Regular scoring",hits_runs.index.to_list())
+            if narrative:
+                hits_fours = battingStats.loc[battingStats['fours_per_game'] >= 1]
+                print_analysis("Hits fours",hits_fours.index.to_list())
+                hits_runs = battingStats.loc[battingStats['strike_rate'] >= 50]
+                print_analysis("Regular scoring",hits_runs.index.to_list())
+            else:
+                print(battingStats.round(1).sort_values('strike_rate', ascending=False))
         
         elif analysisType.lower() == 'fielding':
-            print (fieldingStats.round(1))
+            if not narrative:
+                print (fieldingStats.round(1))
         
         elif analysisType.lower() == 'mvp':
-            points = pd.DataFrame(columns = ['batting','bowling','fielding','total'])
-            points['batting'] = battingStats['runs']
-            points['bowling'] = bowlingStats['wickets_taken'] * 10
-            points['fielding'] = fieldingStats['catches'] * 5
-            points['total'] = points['batting'] + points['bowling'] + points['fielding']
-            print(points.sort_values('total', ascending=False))
+            if not narrative:
+                points = pd.DataFrame(columns = ['batting','bowling','fielding','total'])
+                points['batting'] = battingStats['runs']
+                points['bowling'] = bowlingStats['wickets_taken'] * 10
+                points['fielding'] = fieldingStats['catches'] * 5
+                points['total'] = points['batting'] + points['bowling'] + points['fielding']
+                print(points.sort_values('total', ascending=False))
 
 
 if __name__ == "__main__":
