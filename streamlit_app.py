@@ -8,6 +8,7 @@ import streamlit as st
 from st_aggrid import AgGrid, GridOptionsBuilder, JsCode
 
 from streamlit_helpers import load_stats, sample_preview, apply_filters
+from team_index import compute_team_indices
 
 
 def main() -> None:
@@ -41,7 +42,7 @@ def main() -> None:
 
         # View selector
         st.sidebar.header("View")
-        view = st.sidebar.selectbox("View", ["Raw", "Bowling", "Batting", "Fielding"])
+        view = st.sidebar.selectbox("View", ["Raw", "Bowling", "Batting", "Fielding", "Team Index"]) 
 
         # Filters
         st.sidebar.header("Filters")
@@ -104,6 +105,12 @@ def main() -> None:
                 run_outs=('TOTAL_RUN_OUTS', 'sum'),
                 games=('round', 'count')
             )
+            # Compute total fielding points (catches + run outs) * 3
+            fielding['fielding_points'] = (fielding['catches'] + fielding['run_outs']) * 3
+            # Normalize by games to get per-game value
+            # if games is zero, avoid division by zero by replacing with NaN then filling with 0
+            fielding['fielding_points_per_game'] = fielding['fielding_points'] / fielding['games'].replace({0: np.nan})
+            fielding['fielding_points_per_game'] = fielding['fielding_points_per_game'].fillna(0)
             return fielding
 
         # Build the display dataframe based on selected view
@@ -115,6 +122,37 @@ def main() -> None:
             display_df = agg_batting(filtered).reset_index()
         elif view == 'Fielding':
             display_df = agg_fielding(filtered).reset_index()
+        elif view == 'Team Index':
+            # controls for team index
+            st.sidebar.header("Team Index parameters")
+            games_threshold = st.sidebar.slider("Games threshold (pct of team max)", min_value=0.0, max_value=1.0, value=0.5, step=0.05)
+            bowling_cap = st.sidebar.number_input("Bowling index cap", value=500.0)
+            w_batting = st.sidebar.number_input("Batting weight", value=0.4, min_value=0.0, max_value=1.0, step=0.05)
+            w_bowling = st.sidebar.number_input("Bowling weight", value=0.4, min_value=0.0, max_value=1.0, step=0.05)
+            w_fielding = st.sidebar.number_input("Fielding weight", value=0.2, min_value=0.0, max_value=1.0, step=0.05)
+
+            batting_agg = agg_batting(filtered)
+            bowling_agg = agg_bowling(filtered)
+            fielding_agg = agg_fielding(filtered)
+
+            teams_df = compute_team_indices(
+                batting_agg,
+                bowling_agg,
+                fielding_agg,
+                games_threshold=games_threshold,
+                bowling_index_cap=bowling_cap,
+                drop_zero_games=True,
+                weights={"batting": w_batting, "bowling": w_bowling, "fielding": w_fielding},
+            )
+
+            # remove internal player count columns — not needed in the UI
+            drop_cols = [
+                "players_total",
+                "players_used_batting",
+                "players_used_bowling",
+                "players_used_fielding",
+            ]
+            display_df = teams_df.drop(columns=[c for c in drop_cols if c in teams_df.columns]).copy()
         else:
             display_df = filtered.copy()
 
