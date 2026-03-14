@@ -1,0 +1,26 @@
+version: '3.8'
+
+services:
+  streamlit:
+    build:
+      context: .
+      dockerfile: Dockerfile.streamlit
+    user: "1000:1000"
+    ports:
+      - "8501:8501"
+    volumes:
+      - stats_data:/app/stats
+    restart: unless-stopped
+
+  getstats:
+    build:
+      context: .
+      dockerfile: Dockerfile.getstats
+    user: "1000:1000"
+    volumes:
+      - stats_data:/app/stats
+    restart: unless-stopped
+
+volumes:
+  stats_data:
+    driver: local

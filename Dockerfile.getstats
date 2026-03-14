@@ -1,0 +1,31 @@
+FROM python:3.12-slim
+
+ARG USER=appuser
+ARG UID=1000
+
+# create non-root user
+RUN groupadd -g ${UID} ${USER} \
+	|| true && useradd -m -u ${UID} -g ${UID} -s /bin/sh ${USER}
+
+WORKDIR /app
+
+COPY requirements.txt ./
+RUN apt-get update \
+	&& apt-get install -y --no-install-recommends busybox \
+	&& rm -rf /var/lib/apt/lists/* \
+	&& pip install --no-cache-dir -r requirements.txt
+
+COPY getstats.py /app/
+
+# default schedule (can be overridden by mounting /etc/crontabs/appuser)
+RUN mkdir -p /etc/crontabs && echo "0 * * * * python /app/getstats.py >> /app/getstats.log 2>&1" > /etc/crontabs/${USER} \
+	&& chown -R ${USER}:${USER} /etc/crontabs /app
+
+VOLUME /app/stats
+
+ENV PYTHONUNBUFFERED=1
+
+USER ${USER}
+
+# Run busybox crond in foreground; it will read /etc/crontabs/${USER}
+CMD ["/bin/busybox", "crond", "-f", "-L", "/dev/stdout"]
