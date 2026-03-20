@@ -9,7 +9,7 @@ services:
     ports:
       - "8501:8501"
     volumes:
-      - stats_data:/app/stats
+      - ./stats:/app/stats
     restart: unless-stopped
 
   getstats:
@@ -18,8 +18,9 @@ services:
       dockerfile: Dockerfile.getstats
     user: "1000:1000"
     volumes:
-      - stats_data:/app/stats
-    restart: unless-stopped
+      - ./stats:/app/stats
+    profiles:
+      - manual
 
 volumes:
   stats_data:

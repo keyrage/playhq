@@ -17,15 +17,15 @@ RUN apt-get update \
 
 COPY getstats.py /app/
 
-# default schedule (can be overridden by mounting /etc/crontabs/appuser)
-RUN mkdir -p /etc/crontabs && echo "0 * * * * python /app/getstats.py >> /app/getstats.log 2>&1" > /etc/crontabs/${USER} \
-	&& chown -R ${USER}:${USER} /etc/crontabs /app
-
 VOLUME /app/stats
 
 ENV PYTHONUNBUFFERED=1
 
+# ensure app files are owned by the non-root user
+RUN chown -R ${USER}:${USER} /app || true
+
 USER ${USER}
 
-# Run busybox crond in foreground; it will read /etc/crontabs/${USER}
-CMD ["/bin/busybox", "crond", "-f", "-L", "/dev/stdout"]
+# Run getstats.py via CMD; any args passed to `docker compose run` are forwarded
+CMD ["-s",  "Summer 2025/26", "-g", "U11 Boys T20 Smash"]
+ENTRYPOINT [ "python" , "/app/getstats.py", "get-stats" ]
