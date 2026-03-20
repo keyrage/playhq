@@ -42,7 +42,7 @@ def main() -> None:
 
         # View selector
         st.sidebar.header("View")
-        view = st.sidebar.selectbox("View", ["Raw", "Bowling", "Batting", "Fielding", "Team Index"]) 
+        view = st.sidebar.selectbox("View", ["Raw", "Bowling", "Batting", "Fielding", "Team Index", "MVP"]) 
 
         # Filters
         st.sidebar.header("Filters")
@@ -153,6 +153,25 @@ def main() -> None:
                 "players_used_fielding",
             ]
             display_df = teams_df.drop(columns=[c for c in drop_cols if c in teams_df.columns]).copy()
+        elif view == 'MVP':
+            # Compute aggregates needed for MVP (match getstats.py logic)
+            batting_agg = agg_batting(filtered)
+            bowling_agg = agg_bowling(filtered)
+            fielding_agg = agg_fielding(filtered)
+
+            # Union of players across aggregates
+            players_index = batting_agg.index.union(bowling_agg.index).union(fielding_agg.index)
+
+            points = pd.DataFrame(index=players_index)
+            points['batting'] = batting_agg['runs'].reindex(players_index).fillna(0)
+            points['bowling'] = bowling_agg['wickets_taken'].reindex(players_index).fillna(0) * 10
+            # getstats.py uses catches * 5 for fielding contribution
+            # ensure 'catches' exists on fielding_agg
+            catches = fielding_agg['catches'] if 'catches' in fielding_agg.columns else pd.Series(0, index=fielding_agg.index)
+            points['fielding'] = catches.reindex(players_index).fillna(0) * 5
+            points['total'] = points.sum(axis=1)
+
+            display_df = points.reset_index().rename(columns={'level_0': 'name', 'level_1': 'team'})
         else:
             display_df = filtered.copy()
 
